@@ -1,0 +1,97 @@
+package org.example;
+
+import org.example.adapters.InMemoryAccountRepository;
+import org.example.application.AccountService;
+import org.example.application.TransferApplicationService;
+import org.example.application.TransferService;
+import org.example.application.TransferStatistics;
+import org.example.domain.AccountNumber;
+import org.example.domain.BlockedAccountRegistry;
+import org.example.domain.DebitAccount;
+import org.example.domain.NoCommission;
+import org.example.domain.TransactionJournal;
+import org.example.ports.AccountRepository;
+
+public class MiniBankApplication {
+    public static void main(String[] args) throws InterruptedException {
+
+        // 1. создаем пять счетов
+        AccountNumber numberA = new AccountNumber("1111111111");
+        AccountNumber numberB = new AccountNumber("2222222222");
+        AccountNumber numberC = new AccountNumber("3333333333");
+        AccountNumber numberD = new AccountNumber("4444444444");
+        AccountNumber numberE = new AccountNumber("5555555555");
+
+        DebitAccount accountA = new DebitAccount(numberA, "Ivan", 100_000);
+        DebitAccount accountB = new DebitAccount(numberB, "Anna", 100_000);
+        DebitAccount accountC = new DebitAccount(numberC, "Petr", 100_000);
+        DebitAccount accountD = new DebitAccount(numberD, "Maria", 100_000);
+        DebitAccount accountE = new DebitAccount(numberE, "Alex", 100_000);
+
+        AccountRepository repository = new InMemoryAccountRepository();
+        AccountService accountService = new AccountService(repository);
+        accountService.open(accountA);
+        accountService.open(accountB);
+        accountService.open(accountC);
+        accountService.open(accountD);
+        accountService.open(accountE);
+
+        // 2. собираем сервисы
+        BlockedAccountRegistry blockedAccounts = new BlockedAccountRegistry();
+        TransferService transferService = new TransferService(
+                new NoCommission(),
+                message -> { },
+                blockedAccounts,
+                new TransactionJournal()
+        );
+        TransferApplicationService transfers =
+                new TransferApplicationService(repository, transferService);
+        TransferStatistics statistics = new TransferStatistics();
+
+        // 3. создаем клиентов
+        Thread client1 = new Thread(
+                new ClientWorker(transfers, statistics, numberA, numberB, 100),
+                "client-1"
+        );
+        Thread client2 = new Thread(
+                new ClientWorker(transfers, statistics, numberB, numberC, 100),
+                "client-2"
+        );
+        Thread client3 = new Thread(
+                new ClientWorker(transfers, statistics, numberC, numberA, 100),
+                "client-3"
+        );
+        Thread client4 = new Thread(
+                new ClientWorker(transfers, statistics, numberD, numberE, 100),
+                "client-4"
+        );
+        Thread client5 = new Thread(
+                new ClientWorker(transfers, statistics, numberE, numberD, 100),
+                "client-5"
+        );
+
+        // 4. запускаем клиентов
+        client1.start();
+        client2.start();
+        client3.start();
+        client4.start();
+        client5.start();
+
+        // 5. ждем завершения всех клиентов
+        client1.join();
+        client2.join();
+        client3.join();
+        client4.join();
+        client5.join();
+
+        // 6. итоговые балансы
+        System.out.println();
+        System.out.println(accountA);
+        System.out.println(accountB);
+        System.out.println(accountC);
+        System.out.println(accountD);
+        System.out.println(accountE);
+        System.out.println("Success: " + statistics.successfulTransfers());
+        System.out.println("Failed: " + statistics.failedTransfers());
+    }
+}
