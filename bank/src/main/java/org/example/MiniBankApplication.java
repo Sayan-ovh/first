@@ -14,6 +14,8 @@ import org.example.domain.TransactionJournal;
 import org.example.ports.AccountRepository;
 
 public class MiniBankApplication {
+    private static final int CLIENTS = 5;
+
     public static void main(String[] args) throws InterruptedException {
 
         // 1. создаем пять счетов
@@ -122,6 +124,13 @@ public class MiniBankApplication {
             System.out.println("Bank invariant: OK");
         } else {
             System.out.println("Bank invariant: BROKEN");
+        }
+
+        int totalAttempts = CLIENTS * ClientWorker.OPERATIONS;
+        if (statistics.successfulTransfers() + statistics.failedTransfers() == totalAttempts) {
+            System.out.println("Statistics: OK");
+        } else {
+            System.out.println("Statistics: BROKEN");
         }
     }
 }

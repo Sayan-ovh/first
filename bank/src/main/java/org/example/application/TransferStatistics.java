@@ -1,22 +1,24 @@
 package org.example.application;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 public class TransferStatistics {
-    private int successfulTransfers = 0;
-    private int failedTransfers = 0;
+    private final AtomicInteger successfulTransfers = new AtomicInteger();
+    private final AtomicInteger failedTransfers = new AtomicInteger();
 
     public void recordSuccess() {
-        successfulTransfers++;
+        successfulTransfers.incrementAndGet();
     }
 
     public void recordFailure() {
-        failedTransfers++;
+        failedTransfers.incrementAndGet();
     }
 
     public int successfulTransfers() {
-        return successfulTransfers;
+        return successfulTransfers.get();
     }
 
     public int failedTransfers() {
-        return failedTransfers;
+        return failedTransfers.get();
     }
 }
