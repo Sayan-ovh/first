@@ -48,8 +48,15 @@ public class TransferService {
         double total = amount + commission;
 
         // на время перевода блокируем оба счета
-        synchronized (from) {
-            synchronized (to) {
+        // блокируем счета всегда в одном порядке: сначала счет с меньшим номером
+        BankAccount first = from;
+        BankAccount second = to;
+        if (from.getNumber().value().compareTo(to.getNumber().value()) > 0) {
+            first = to;
+            second = from;
+        }
+        synchronized (first) {
+            synchronized (second) {
                 // если денег не хватит, withdraw бросит исключение, и до deposit дело не дойдет
                 from.withdraw(total);
                 to.deposit(amount);
