@@ -2,6 +2,7 @@ package org.example;
 
 import org.example.adapters.InMemoryAccountRepository;
 import org.example.application.AccountService;
+import org.example.application.BankReportService;
 import org.example.application.TransferApplicationService;
 import org.example.application.TransferService;
 import org.example.application.TransferStatistics;
@@ -47,6 +48,10 @@ public class MiniBankApplication {
         TransferApplicationService transfers =
                 new TransferApplicationService(repository, transferService);
         TransferStatistics statistics = new TransferStatistics();
+        BankReportService reports =
+                new BankReportService(repository, blockedAccounts);
+
+        double initialTotal = reports.totalBalance();
 
         // 3. создаем клиентов
         Thread client1 = new Thread(
@@ -93,5 +98,14 @@ public class MiniBankApplication {
         System.out.println(accountE);
         System.out.println("Success: " + statistics.successfulTransfers());
         System.out.println("Failed: " + statistics.failedTransfers());
+
+        double finalTotal = reports.totalBalance();
+        System.out.println("INITIAL_TOTAL = " + initialTotal);
+        System.out.println("FINAL_TOTAL = " + finalTotal);
+        if (Double.compare(initialTotal, finalTotal) == 0) {
+            System.out.println("Bank invariant: OK");
+        } else {
+            System.out.println("Bank invariant: BROKEN");
+        }
     }
 }
