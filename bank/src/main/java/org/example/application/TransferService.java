@@ -47,19 +47,26 @@ public class TransferService {
         double commission = commissionPolicy.calculate(amount);
         double total = amount + commission;
 
-        // если денег не хватит, withdraw бросит исключение, и до deposit дело не дойдет
-        from.withdraw(total);
-        to.deposit(amount);
+        // на время перевода блокируем оба счета
+        synchronized (from) {
+            synchronized (to) {
+                // если денег не хватит, withdraw бросит исключение, и до deposit дело не дойдет
+                from.withdraw(total);
+                to.deposit(amount);
+            }
+        }
 
         // после успешного перевода пишем запись в журнал
-        long id = journal.size() + 1;
-        journal.add(new Transaction(
-                id,
-                TransactionType.TRANSFER,
-                from.getNumber(),
-                amount,
-                TransactionStatus.SUCCESS
-        ));
+        synchronized (journal) {
+            long id = journal.size() + 1;
+            journal.add(new Transaction(
+                    id,
+                    TransactionType.TRANSFER,
+                    from.getNumber(),
+                    amount,
+                    TransactionStatus.SUCCESS
+            ));
+        }
 
         notificationService.notify("Transfer " + amount + " completed");
     }
