@@ -53,7 +53,14 @@ public class MiniBankApplication {
 
         double initialTotal = reports.totalBalance();
 
-        // 3. создаем клиентов
+        // 3. создаем фоновый монитор банка
+        BankMonitor bankMonitor =
+                new BankMonitor(reports, initialTotal);
+        Thread bankMonitorThread =
+                new Thread(bankMonitor, "bank-monitor");
+        bankMonitorThread.setDaemon(true);
+
+        // 4. создаем клиентов
         Thread client1 = new Thread(
                 new ClientWorker(transfers, statistics, numberA, numberB, 100),
                 "client-1"
@@ -75,21 +82,24 @@ public class MiniBankApplication {
                 "client-5"
         );
 
-        // 4. запускаем клиентов
+        // 5. запускаем фоновые процессы
+        bankMonitorThread.start();
+
+        // 6. запускаем клиентов
         client1.start();
         client2.start();
         client3.start();
         client4.start();
         client5.start();
 
-        // 5. ждем завершения всех клиентов
+        // 7. ждем завершения всех клиентов
         client1.join();
         client2.join();
         client3.join();
         client4.join();
         client5.join();
 
-        // 6. итоговые балансы
+        // 8. итоговые балансы
         System.out.println();
         System.out.println(accountA);
         System.out.println(accountB);

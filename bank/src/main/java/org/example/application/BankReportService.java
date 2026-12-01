@@ -132,9 +132,20 @@ public class BankReportService {
 
     // ----------этап 7 - sum, average, max
     public double totalBalance() {
-        return accounts.findAll().stream()
-                .mapToDouble(BankAccount::getBalance)
-                .sum();
+        // блокируем все счета в том же порядке, что и переводы
+        List<BankAccount> sorted = new ArrayList<>(accounts.findAll());
+        sorted.sort(Comparator.comparing(a -> a.getNumber().value()));
+        return totalLocked(sorted, 0);
+    }
+
+    private double totalLocked(List<BankAccount> sorted, int index) {
+        if (index == sorted.size()) {
+            return 0;
+        }
+        BankAccount account = sorted.get(index);
+        synchronized (account) {
+            return account.getBalance() + totalLocked(sorted, index + 1);
+        }
     }
 
     public OptionalDouble averageBalance() {
