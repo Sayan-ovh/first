@@ -127,19 +127,23 @@ public class MiniBankApplication {
         System.out.println("Failed: " + statistics.failedTransfers());
 
         double finalTotal = reports.totalBalance();
-        System.out.println("INITIAL_TOTAL = " + initialTotal);
-        System.out.println("FINAL_TOTAL = " + finalTotal);
+
+        int totalAttempts = CLIENTS * ClientWorker.OPERATIONS;
+        if (statistics.successfulTransfers() + statistics.failedTransfers() != totalAttempts) {
+            System.out.println("Statistics: BROKEN");
+        }
+
+        System.out.println();
+        System.out.println("=== FINAL REPORT ===");
+        System.out.println("Initial total: " + initialTotal);
+        System.out.println("Final total: " + finalTotal);
+        System.out.println("Successful transfers: " + statistics.successfulTransfers());
+        System.out.println("Failed transfers: " + statistics.failedTransfers());
         if (Double.compare(initialTotal, finalTotal) == 0) {
             System.out.println("Bank invariant: OK");
         } else {
             System.out.println("Bank invariant: BROKEN");
         }
-
-        int totalAttempts = CLIENTS * ClientWorker.OPERATIONS;
-        if (statistics.successfulTransfers() + statistics.failedTransfers() == totalAttempts) {
-            System.out.println("Statistics: OK");
-        } else {
-            System.out.println("Statistics: BROKEN");
-        }
+        System.out.println("All workers stopped.");
     }
 }
