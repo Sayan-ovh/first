@@ -61,6 +61,11 @@ public class MiniBankApplication {
         Thread bankMonitorThread =
                 new Thread(bankMonitor, "bank-monitor");
 
+        StatisticsMonitor statisticsMonitor =
+                new StatisticsMonitor(statistics);
+        Thread statisticsThread =
+                new Thread(statisticsMonitor, "statistics-monitor");
+
         // 4. создаем клиентов
         Thread client1 = new Thread(
                 new ClientWorker(transfers, statistics, numberA, numberB, 100),
@@ -85,6 +90,7 @@ public class MiniBankApplication {
 
         // 5. запускаем фоновые процессы
         bankMonitorThread.start();
+        statisticsThread.start();
 
         // 6. запускаем клиентов
         client1.start();
@@ -102,10 +108,13 @@ public class MiniBankApplication {
 
         // 8. останавливаем фоновые процессы
         bankMonitor.stop();
+        statisticsMonitor.stop();
         bankMonitorThread.interrupt();
+        statisticsThread.interrupt();
 
         // 9. ждем, пока фоновые потоки завершатся
         bankMonitorThread.join();
+        statisticsThread.join();
 
         // 10. итоговые балансы
         System.out.println();
