@@ -7,15 +7,20 @@ public class BankMonitor implements Runnable {
 
     private final BankReportService reports;
     private final double expectedTotal;
+    private volatile boolean running = true;
 
     public BankMonitor(BankReportService reports, double expectedTotal) {
         this.reports = reports;
         this.expectedTotal = expectedTotal;
     }
 
+    public void stop() {
+        running = false;
+    }
+
     @Override
     public void run() {
-        while (true) {
+        while (running) {
             double total = reports.totalBalance();
             if (Double.compare(total, expectedTotal) == 0) {
                 System.out.println("[MONITOR] total=" + total + " OK");
@@ -25,7 +30,7 @@ public class BankMonitor implements Runnable {
             try {
                 Thread.sleep(PERIOD_MILLIS);
             } catch (InterruptedException e) {
-                return;
+                break;
             }
         }
     }
