@@ -5,34 +5,74 @@ import org.example.domain.TransferRequest;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 public class ConcurrentBankApplication {
     private static final int REQUESTS = 1000;
+    private static final long IO_DELAY_MILLIS = 1;
 
     public static void main(String[] args) throws InterruptedException {
+        if (args.length > 0 && args[0].equalsIgnoreCase("compare")) {
+            compareModes();
+        } else {
+            ExecutorMode mode = ExecutorMode.FIXED;
+            if (args.length > 0) {
+                mode = ExecutorMode.valueOf(args[0].toUpperCase());
+            }
+            runSimulation(mode);
+        }
+    }
+
+    private static void compareModes() throws InterruptedException {
+        System.out.println("mode    time ms   workers   pending after submit");
+        for (ExecutorMode mode : ExecutorMode.values()) {
+            ExperimentResult result = runOnce(mode, IO_DELAY_MILLIS);
+            System.out.println(String.format("%-7s %-9d %-9d %d",
+                    mode, result.millis(), result.workers(), result.pendingAfterSubmit()));
+        }
+    }
+
+    private static ExperimentResult runOnce(ExecutorMode mode, long delayMillis) throws InterruptedException {
         SimulatedBank bank = new SimulatedBank();
-        List<TransferRequest> requests =
-                new RequestGenerator(bank.accountNumbers()).generate(REQUESTS);
+        List<TransferRequest> requests = new RequestGenerator(bank.accountNumbers()).generate(REQUESTS);
+        ExecutorService executor = mode.createExecutor();
+        RequestDispatcher dispatcher = new RequestDispatcher(executor, bank.transfers(), delayMillis);
 
-        ExecutorService executor = Executors.newFixedThreadPool(4);
-        RequestDispatcher dispatcher = new RequestDispatcher(executor, bank.transfers());
-
+        long start = System.nanoTime();
         for (TransferRequest request : requests) {
             dispatcher.submit(request);
         }
-
+        int pendingAfterSubmit = dispatcher.pending();
         executor.shutdown();
         executor.awaitTermination(1, TimeUnit.MINUTES);
+        long millis = (System.nanoTime() - start) / 1_000_000;
 
+        return new ExperimentResult(mode, millis, dispatcher.workerCount(), pendingAfterSubmit, dispatcher, bank);
+    }
+
+    private record ExperimentResult(
+            ExecutorMode mode,
+            long millis,
+            int workers,
+            int pendingAfterSubmit,
+            RequestDispatcher dispatcher,
+            SimulatedBank bank) {
+    }
+
+    private static void runSimulation(ExecutorMode mode) throws InterruptedException {
+        ExperimentResult result = runOnce(mode, IO_DELAY_MILLIS);
+        RequestDispatcher dispatcher = result.dispatcher();
+
+        System.out.println("Mode: " + mode);
+        System.out.println("Time: " + result.millis() + " ms");
+        System.out.println("Worker threads: " + result.workers());
         System.out.println("Received: " + dispatcher.received());
         System.out.println("Submitted: " + dispatcher.submitted());
         System.out.println("Failed: " + dispatcher.failed());
         for (String line : dispatcher.firstWorkers()) {
             System.out.println(line);
         }
-        printInvariant(bank);
+        printInvariant(result.bank());
     }
 
     private static void printInvariant(SimulatedBank bank) {
