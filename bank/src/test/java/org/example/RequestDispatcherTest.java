@@ -61,5 +61,29 @@ public class RequestDispatcherTest {
 
         assertEquals(2000, dispatcher.received());
         assertEquals(2000, dispatcher.submitted());
+        assertEquals(2000, dispatcher.completed());
+    }
+
+    // ----------этап 3 - согласованная проверка суммы
+    @Test
+    void totalIsAlwaysCorrectWhileTransfersAreRunning() throws InterruptedException {
+        SimulatedBank bank = new SimulatedBank();
+        List<TransferRequest> requests = new RequestGenerator(bank.accountNumbers()).generate(3000);
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        RequestDispatcher dispatcher = new RequestDispatcher(executor, bank.transfers(), 1);
+
+        for (TransferRequest request : requests) {
+            dispatcher.submit(request);
+        }
+        executor.shutdown();
+
+        // пока идут переводы, сумма все время должна быть равна начальной
+        int checks = 0;
+        while (!executor.isTerminated()) {
+            assertEquals(bank.initialTotal(), bank.reports().totalBalance());
+            checks++;
+            Thread.sleep(1);
+        }
+        assertTrue(checks > 0);
     }
 }
