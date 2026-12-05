@@ -1,7 +1,9 @@
 package org.example;
 
 import org.example.application.RequestDispatcher;
+import org.example.domain.RequestStatus;
 import org.example.domain.TransferRequest;
+import org.example.domain.TransferResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -85,5 +87,51 @@ public class RequestDispatcherTest {
             Thread.sleep(1);
         }
         assertTrue(checks > 0);
+    }
+
+    // ----------этап 4 - результат каждой заявки
+    @Test
+    void everyAcceptedRequestHasExactlyOneResult() throws InterruptedException {
+        SimulatedBank bank = new SimulatedBank();
+        List<TransferRequest> requests = new RequestGenerator(bank.accountNumbers()).generate(1000);
+        ExecutorService executor = Executors.newFixedThreadPool(4);
+        RequestDispatcher dispatcher = new RequestDispatcher(executor, bank.transfers());
+
+        Set<Long> expectedIds = new HashSet<>();
+        for (TransferRequest request : requests) {
+            dispatcher.submit(request);
+            expectedIds.add(request.id());
+        }
+        dispatcher.submitTask(2000, () -> {
+            throw new IllegalStateException("boom");
+        });
+        expectedIds.add(2000L);
+
+        List<TransferResult> results = dispatcher.collectResults(10_000);
+        finish(executor);
+
+        Set<Long> resultIds = new HashSet<>();
+        for (TransferResult result : results) {
+            resultIds.add(result.requestId());
+        }
+        assertEquals(dispatcher.submitted(), results.size());
+        assertEquals(expectedIds, resultIds);
+    }
+
+    @Test
+    void exceptionInsideTaskIsNotLost() throws InterruptedException {
+        SimulatedBank bank = new SimulatedBank();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        RequestDispatcher dispatcher = new RequestDispatcher(executor, bank.transfers());
+
+        dispatcher.submitTask(1, () -> {
+            throw new IllegalStateException("boom");
+        });
+        List<TransferResult> results = dispatcher.collectResults(5000);
+        finish(executor);
+
+        assertEquals(1, results.size());
+        assertEquals(RequestStatus.ERROR, results.get(0).status());
+        assertTrue(results.get(0).message().contains("boom"));
     }
 }
