@@ -1,6 +1,7 @@
 package org.example;
 
 import org.example.application.RequestDispatcher;
+import org.example.application.ResultSummary;
 import org.example.domain.RequestStatus;
 import org.example.domain.TransferRequest;
 import org.example.domain.TransferResult;
@@ -133,5 +134,42 @@ public class RequestDispatcherTest {
         assertEquals(1, results.size());
         assertEquals(RequestStatus.ERROR, results.get(0).status());
         assertTrue(results.get(0).message().contains("boom"));
+    }
+
+    // ----------этап 5 - перегрузка
+    @Test
+    void overloadRejectionIsNotMixedWithBusinessRejection() throws InterruptedException {
+        SimulatedBank bank = new SimulatedBank();
+        // один поток и очередь на одно место
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+                1, 1, 0, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(1),
+                new ThreadPoolExecutor.AbortPolicy()
+        );
+        RequestDispatcher dispatcher = new RequestDispatcher(executor, bank.transfers());
+        CountDownLatch release = new CountDownLatch(1);
+
+        // первая задача занимает единственный поток, пока ее не отпустят
+        dispatcher.submitTask(1, () -> {
+            release.await();
+            return new TransferResult(1, RequestStatus.SUCCESS, "OK");
+        });
+        // вторая заявка встает в очередь, это бизнес-отказ: неверная сумма
+        boolean second = dispatcher.submit(
+                new TransferRequest(2, bank.accountNumbers().get(0), bank.accountNumbers().get(1), -5));
+        // третья не помещается: очередь заполнена
+        boolean third = dispatcher.submit(
+                new TransferRequest(3, bank.accountNumbers().get(0), bank.accountNumbers().get(1), 100));
+        release.countDown();
+
+        List<TransferResult> results = dispatcher.collectResults(5000);
+        finish(executor);
+
+        assertTrue(second);
+        assertFalse(third);
+        assertEquals(1, dispatcher.rejectedByOverload());
+        // в результатах только принятые заявки, отказа из-за перегрузки среди них нет
+        assertEquals(2, results.size());
+        assertEquals(1, ResultSummary.of(results).rejected());
     }
 }

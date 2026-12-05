@@ -107,6 +107,7 @@ public class ConcurrentBankApplication {
         System.out.println("Mode: " + mode);
         System.out.println("Received: " + dispatcher.received());
         System.out.println("Submitted: " + dispatcher.submitted());
+        System.out.println("Rejected by overload: " + dispatcher.rejectedByOverload());
         for (String line : dispatcher.firstWorkers()) {
             System.out.println(line);
         }

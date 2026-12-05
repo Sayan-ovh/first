@@ -13,6 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,6 +26,7 @@ public class RequestDispatcher {
     private final AtomicInteger received = new AtomicInteger();
     private final AtomicInteger submitted = new AtomicInteger();
     private final AtomicInteger completed = new AtomicInteger();
+    private final AtomicInteger rejectedByOverload = new AtomicInteger();
     private final AtomicInteger started = new AtomicInteger();
 
     private final Set<String> workerNames = ConcurrentHashMap.newKeySet();
@@ -44,21 +46,29 @@ public class RequestDispatcher {
         this.ioDelayMillis = ioDelayMillis;
     }
 
-    public void submit(TransferRequest request) {
-        submitTask(request.id(), () -> process(request));
+    public boolean submit(TransferRequest request) {
+        return submitTask(request.id(), () -> process(request));
     }
 
-    public void submitTask(long id, Callable<TransferResult> task) {
+    public boolean submitTask(long id, Callable<TransferResult> task) {
         received.incrementAndGet();
-        Future<TransferResult> future = executor.submit(() -> {
-            try {
-                return task.call();
-            } finally {
-                completed.incrementAndGet();
-            }
-        });
+        Future<TransferResult> future;
+        try {
+            future = executor.submit(() -> {
+                try {
+                    return task.call();
+                } finally {
+                    completed.incrementAndGet();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            // пул не смог принять задачу: это отказ из-за перегрузки, а не отказ банка
+            rejectedByOverload.incrementAndGet();
+            return false;
+        }
         pendingRequests.add(new PendingRequest(id, future));
         submitted.incrementAndGet();
+        return true;
     }
 
     private TransferResult process(TransferRequest request) throws InterruptedException {
@@ -117,6 +127,10 @@ public class RequestDispatcher {
 
     public int workerCount() {
         return workerNames.size();
+    }
+
+    public int rejectedByOverload() {
+        return rejectedByOverload.get();
     }
 
     public List<String> firstWorkers() {
